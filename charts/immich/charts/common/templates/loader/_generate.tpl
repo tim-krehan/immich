@@ -4,8 +4,12 @@ Secondary entrypoint and primary loader for the common chart
 {{- define "bjw-s.common.loader.generate" -}}
   {{- $rootContext := $ -}}
 
-  {{- /* Single-pass evaluation against the post-merge root context. */ -}}
-  {{- $evaluatedValues := include "bjw-s.common.values.evaluateTemplate" (dict "rootContext" $rootContext "value" (deepCopy $rootContext.Values)) | fromJson -}}
+  {{- /* Evaluate templates against the post-merge root context. */ -}}
+  {{- /* dig needs a plain map. .Values is still Helm's own Values type when values.init did not replace it (no .Values.common). */ -}}
+  {{- $plainValues := mustMergeOverwrite (dict) $rootContext.Values -}}
+  {{- $passes := dig "global" "templateEvaluation" "passes" 1 $plainValues -}}
+  {{- $excludePaths := dig "global" "templateEvaluation" "excludePaths" list $plainValues -}}
+  {{- $evaluatedValues := include "bjw-s.common.values.evaluateTemplate" (dict "rootContext" $rootContext "value" (deepCopy $rootContext.Values) "passes" $passes "excludePaths" $excludePaths) | fromJson -}}
   {{- $renderContext := merge (dict) $rootContext -}}
   {{- $_ := set $renderContext "Values" (index $evaluatedValues "value") -}}
   {{- $_ := set $renderContext "TemplateRendering" (dict "valuesRendered" true) -}}
@@ -14,6 +18,7 @@ Secondary entrypoint and primary loader for the common chart
   {{- include "bjw-s.common.lib.chart.validate" $renderContext -}}
 
   {{- /* Build the templates */ -}}
+  {{- include "bjw-s.common.render.namespace" $renderContext | nindent 0 -}}
   {{- include "bjw-s.common.render.pvcs" $renderContext | nindent 0 -}}
   {{- include "bjw-s.common.render.serviceAccount" $renderContext | nindent 0 -}}
   {{- include "bjw-s.common.render.configMaps.fromFolder" $renderContext | nindent 0 -}}
